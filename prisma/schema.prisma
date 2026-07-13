@@ -1,0 +1,47 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  user
+  admin
+}
+
+/// Unified Users/users Firestore collection.
+/// firebaseId preserves the Firebase Auth UID for migration continuity.
+model User {
+  id                     String    @id @default(uuid())
+  firebaseId             String?   @unique @map("firebase_id")
+  email                  String    @unique
+  passwordHash           String    @map("password_hash")
+  fullName               String    @map("full_name")
+  phoneNumber            String?   @map("phone_number")
+  nationality            String?
+  country                String?
+  identificationNumber   String?   @map("identification_number")
+  isEmailVerified        Boolean   @default(false) @map("is_email_verified")
+  role                   UserRole  @default(user)
+  institution            String    @default("")
+  programme              String    @default("")
+  occupation             String    @default("")
+  experienceLevel        String    @default("") @map("experience_level")
+  areasOfInterest        String[]  @default([]) @map("areas_of_interest")
+  professionalMembership String    @default("") @map("professional_membership")
+  deviceType             String?   @map("device_type")
+  courseIds              String[]  @default([]) @map("course_ids")
+  lastLoginAt            DateTime? @map("last_login_at")
+  lastActiveAt           DateTime? @map("last_active_at")
+  createdAt              DateTime  @default(now()) @map("created_at")
+  updatedAt              DateTime  @updatedAt @map("updated_at")
+
+  @@map("users")
+}

@@ -1,0 +1,62 @@
+---
+description: Tropiter backend — Firebase→Postgres migration goals, stack, and conventions
+alwaysApply: true
+---
+
+# Tropiter Backend Rules
+
+## Mission
+
+Migrate Tropiter from **Firebase Firestore** to a **NestJS + PostgreSQL** server. This repo (`tropiter-backend`) is the new API and system of record. Sibling apps that still use Firebase:
+
+- `../tropiter` — main client
+- `../tropiter-admin-panel` — admin UI
+- `../tropiter-dev` — dev/sample data
+
+Prefer reading those repos for Firestore shapes over inventing schemas.
+
+## Stack
+
+- NestJS 11 + TypeScript
+- Prisma 7 + PostgreSQL (`DATABASE_URL` in `.env`)
+- Prisma schema: `prisma/schema.prisma` (no URL in schema — URL lives in `prisma.config.ts`)
+- Generated client output: `generated/prisma`
+
+## Known Firestore collections (map carefully)
+
+| Collection | Notes |
+|---|---|
+| `Users` / `users` | Both casings exist — unify in Postgres |
+| `Courses` | Ordered content |
+| `lecture_notes`, `LectureNotesChapters` | Course/lecture content |
+| `Assessments`, `AssessmentQuestions`, `AssessmentCategories`, `UserAssessmentResults` | Assessment domain |
+| `Payments`, `PaymentReceipts` | Payments |
+| `DailyActiveUsers/{date}/users` | Nested subcollection → flatten or normalize |
+| `AdminNotification` | Admin alerts |
+| Firebase Storage | Media files — plan separately from DB migration |
+
+## Migration workflow
+
+1. Discover field shapes from admin panel / sample data / live docs before modeling.
+2. Design relational Prisma models (normalize; do not dump raw JSON blobs unless nested and unstructured).
+3. Preserve Firebase document IDs as a dedicated column (e.g. `firebaseId`) when continuity matters.
+4. Build Nest feature modules per domain (`users`, `courses`, `assessments`, `payments`, …).
+5. Add idempotent import/migration scripts; never assume one-shot cutover.
+6. Expose REST APIs that can replace client Firestore calls gradually.
+
+## Coding conventions
+
+- One Nest module per domain: `module` + `controller` + `service` + DTOs.
+- All DB access through Prisma; no ad-hoc SQL unless justified.
+- Validate inputs with DTOs (class-validator when added); never trust client payloads.
+- Use snake_case DB columns / Prisma `@map` where helpful; TypeScript stays camelCase.
+- Do not commit secrets (`.env`, service accounts, Firebase keys).
+- Prefer Prisma migrations over manual schema edits in production DBs.
+- Keep changes scoped; do not refactor unrelated Nest starter boilerplate unless needed.
+
+## Agent behavior
+
+- Ask before inventing domain fields not found in Firebase sources.
+- When unsure about `Users` vs `users`, treat them as one entity and document the merge.
+- Prefer additive, reversible migration steps over big-bang rewrites.
+- Do not change frontend/admin apps unless the user asks.
