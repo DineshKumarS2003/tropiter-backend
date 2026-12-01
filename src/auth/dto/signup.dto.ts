@@ -1,17 +1,24 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
-  IsArray,
+  Equals,
+  IsBoolean,
   IsEmail,
-  IsEnum,
+  IsIn,
   IsOptional,
   IsString,
   Matches,
   MinLength,
 } from 'class-validator';
-import { UserRole } from '../../../generated/prisma/client';
+import { DEVICE_TYPES, NATIONALITIES } from '../../common/constants/user.constants';
+import { Match } from '../../common/decorators/match.decorator';
 
 export class SignupDto {
-  @ApiProperty({ example: 'user@test.com' })
+  @ApiProperty({ example: 'Jane Doe', minLength: 2 })
+  @IsString()
+  @MinLength(2)
+  fullName!: string;
+
+  @ApiProperty({ example: 'jane@example.com' })
   @IsEmail()
   email!: string;
 
@@ -26,84 +33,43 @@ export class SignupDto {
   })
   password!: string;
 
-  @ApiProperty({ example: 'Tropiter' })
+  @ApiProperty({ example: 'Test123' })
   @IsString()
-  @MinLength(1)
-  fullName!: string;
+  @Match('password', { message: 'confirmPassword must match password' })
+  confirmPassword!: string;
 
-  @ApiPropertyOptional({ example: '035484548' })
+  @ApiProperty({
+    enum: NATIONALITIES,
+    default: 'Malaysian',
+    example: 'Malaysian',
+  })
+  @IsIn(NATIONALITIES)
+  nationality!: string;
+
+  @ApiPropertyOptional({
+    example: '0123456789',
+    description: 'Required on Android; empty allowed on iOS',
+  })
   @IsOptional()
   @IsString()
   phoneNumber?: string;
 
-  @ApiPropertyOptional({ example: 'Malaysian' })
-  @IsOptional()
-  @IsString()
-  nationality?: string;
-
-  @ApiPropertyOptional({ example: 'Malaysian' })
-  @IsOptional()
-  @IsString()
-  country?: string;
-
-  @ApiPropertyOptional({ example: '121212121212' })
-  @IsOptional()
-  @IsString()
-  identificationNumber?: string;
-
   @ApiPropertyOptional({
-    enum: UserRole,
-    default: UserRole.user,
-    description: 'Defaults to user if omitted',
+    example: '900101015678',
+    description: 'Required for Malaysian + Android; otherwise null/omit',
+    nullable: true,
   })
   @IsOptional()
-  @IsEnum(UserRole)
-  role?: UserRole;
-
-  @ApiPropertyOptional()
-  @IsOptional()
   @IsString()
-  institution?: string;
+  identificationNumber?: string | null;
 
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  programme?: string;
+  @ApiProperty({ example: true, description: 'Must be true; not persisted' })
+  @IsBoolean()
+  @Equals(true, { message: 'acceptTerms must be true' })
+  acceptTerms!: boolean;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ enum: DEVICE_TYPES, example: 'android' })
   @IsOptional()
-  @IsString()
-  occupation?: string;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  experienceLevel?: string;
-
-  @ApiPropertyOptional({ type: [String], example: ['Soil Engineering'] })
-  @IsOptional()
-  @IsArray()
-  @IsString({ each: true })
-  areasOfInterest?: string[];
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  professionalMembership?: string;
-
-  @ApiPropertyOptional({ example: 'android' })
-  @IsOptional()
-  @IsString()
-  deviceType?: string;
-
-  @ApiPropertyOptional({ type: [String], example: ['000001', '000002'] })
-  @IsOptional()
-  @IsArray()
-  @IsString({ each: true })
-  courseIds?: string[];
-
-  @ApiPropertyOptional({ description: 'Firebase Auth UID for migration' })
-  @IsOptional()
-  @IsString()
-  firebaseId?: string;
+  @IsIn(DEVICE_TYPES)
+  deviceType?: (typeof DEVICE_TYPES)[number];
 }

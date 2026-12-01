@@ -17,16 +17,16 @@ enum UserRole {
 }
 
 /// Unified Users/users Firestore collection.
-/// firebaseId preserves the Firebase Auth UID for migration continuity.
+/// API exposes `id` as `uid`. firebaseId preserves Firebase Auth UID when migrating.
 model User {
   id                     String    @id @default(uuid())
   firebaseId             String?   @unique @map("firebase_id")
   email                  String    @unique
   passwordHash           String    @map("password_hash")
   fullName               String    @map("full_name")
-  phoneNumber            String?   @map("phone_number")
-  nationality            String?
-  country                String?
+  phoneNumber            String    @default("") @map("phone_number")
+  nationality            String    @default("Malaysian")
+  country                String    @default("Malaysian")
   identificationNumber   String?   @map("identification_number")
   isEmailVerified        Boolean   @default(false) @map("is_email_verified")
   role                   UserRole  @default(user)
@@ -43,5 +43,52 @@ model User {
   createdAt              DateTime  @default(now()) @map("created_at")
   updatedAt              DateTime  @updatedAt @map("updated_at")
 
+  projects Project[]
+
   @@map("users")
+}
+
+/// Soil calculator Projects collection (Firestore: Projects/{projectId}).
+model Project {
+  id                         String    @id
+  name                       String
+  description                String    @default("")
+  userId                     String    @map("user_id")
+  user                       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt                  DateTime  @default(now()) @map("created_at")
+  updatedAt                  DateTime? @map("updated_at")
+  latitude                   Float?
+  longitude                  Float?
+  address                    String?
+  sampleId                   String?   @map("sample_id")
+  samplingDate               DateTime? @map("sampling_date")
+  samplingDepth              String?   @map("sampling_depth")
+  soilTexture                String?   @map("soil_texture")
+  soilColor                  String?   @map("soil_color")
+  soilMoisture               String?   @map("soil_moisture")
+  soilPh                     Float?    @map("soil_ph")
+  soilOdor                   String?   @map("soil_odor")
+  sitePhotos                 Json?     @map("site_photos")
+  additionalNotes            String?   @default("") @map("additional_notes")
+  clientName                 String?   @map("client_name")
+  siteDescription            String?   @map("site_description")
+  waterContent               Float?    @map("water_content")
+  specificGravity            Float?    @map("specific_gravity")
+  sieveAnalysisResult        Json?     @map("sieve_analysis_result")
+  soilAnalysisResult         Json?     @map("soil_analysis_result")
+  liquidLimit                Float?    @map("liquid_limit")
+  plasticLimit               Float?    @map("plastic_limit")
+  organicContent             Float?    @map("organic_content")
+  fiberContent               Float?    @map("fiber_content")
+  isWaterContentCompleted    Boolean   @default(false) @map("is_water_content_completed")
+  isSpecificGravityCompleted Boolean   @default(false) @map("is_specific_gravity_completed")
+  isSieveAnalysisCompleted   Boolean   @default(false) @map("is_sieve_analysis_completed")
+  isLiquidLimitCompleted     Boolean   @default(false) @map("is_liquid_limit_completed")
+  isPlasticLimitCompleted    Boolean   @default(false) @map("is_plastic_limit_completed")
+  isOrganicContentCompleted  Boolean   @default(false) @map("is_organic_content_completed")
+  isFiberContentCompleted    Boolean   @default(false) @map("is_fiber_content_completed")
+  isProjectCompleted         Boolean   @default(false) @map("is_project_completed")
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("projects")
 }

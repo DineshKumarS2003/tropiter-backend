@@ -7,14 +7,18 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import { User, UserRole } from '../../generated/prisma/client';
+import { toPublicUser } from '../common/mappers/user.mapper';
+import {
+  validateIdentificationNumber,
+  validatePhoneNumber,
+} from '../common/utils/user-validation.util';
 import { PrismaService } from '../prisma/prisma.service';
+import { DeleteAccountDto } from './dto/delete-account.dto';
 import { LoginDto } from './dto/login.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { SignupDto } from './dto/signup.dto';
 
 const SALT_ROUNDS = 10;
-
-export type AuthUserResponse = Omit<User, 'passwordHash'>;
 
 @Injectable()
 export class AuthService {
@@ -31,45 +35,51 @@ export class AuthService {
       throw new ConflictException('Email is already registered');
     }
 
-    if (dto.firebaseId) {
-      const byFirebase = await this.prisma.user.findUnique({
-        where: { firebaseId: dto.firebaseId },
-      });
-      if (byFirebase) {
-        throw new ConflictException('Firebase user is already registered');
-      }
-    }
+    const nationality = dto.nationality;
+    const deviceType = dto.deviceType ?? 'unknown';
+    const isAndroid = deviceType === 'android';
 
-    const role = dto.role === UserRole.admin ? UserRole.admin : UserRole.user;
-    const nationality = dto.nationality ?? dto.country;
-    const country = dto.country ?? dto.nationality;
+    const phoneNumber = validatePhoneNumber(dto.phoneNumber, nationality, {
+      required: isAndroid,
+    });
+    const identificationNumber = validateIdentificationNumber(
+      dto.identificationNumber,
+      nationality,
+      { required: isAndroid && nationality === 'Malaysian' },
+    );
+
     const passwordHash = await bcrypt.hash(dto.password, SALT_ROUNDS);
+    const now = new Date();
 
     const user = await this.prisma.user.create({
       data: {
         email: dto.email.toLowerCase(),
         passwordHash,
         fullName: dto.fullName,
-        phoneNumber: dto.phoneNumber,
+        phoneNumber,
         nationality,
-        country,
-        identificationNumber: dto.identificationNumber,
-        role,
-        institution: dto.institution ?? '',
-        programme: dto.programme ?? '',
-        occupation: dto.occupation ?? '',
-        experienceLevel: dto.experienceLevel ?? '',
-        areasOfInterest: dto.areasOfInterest ?? [],
-        professionalMembership: dto.professionalMembership ?? '',
-        deviceType: dto.deviceType,
-        courseIds: dto.courseIds ?? [],
-        firebaseId: dto.firebaseId,
+        country: nationality,
+        identificationNumber,
+        role: UserRole.user,
+        institution: '',
+        programme: '',
+        occupation: '',
+        experienceLevel: '',
+        areasOfInterest: [],
+        professionalMembership: '',
+        deviceType,
         isEmailVerified: false,
+        lastLoginAt: now,
+        lastActiveAt: now,
       },
     });
 
     const accessToken = await this.signToken(user);
-    return { accessToken, role: user.role, user: this.toPublicUser(user) };
+    return {
+      accessToken,
+      role: user.role,
+      user: toPublicUser(user),
+    };
   }
 
   async login(dto: LoginDto) {
@@ -89,8 +99,11 @@ export class AuthService {
     const updated = await this.prisma.user.update({
       where: { id: user.id },
       data: {
+        // Email verification wiring can replace this later; keep field updated on login.
+        isEmailVerified: user.isEmailVerified,
         lastLoginAt: now,
         lastActiveAt: now,
+        ...(dto.deviceType ? { deviceType: dto.deviceType } : {}),
       },
     });
 
@@ -98,7 +111,7 @@ export class AuthService {
     return {
       accessToken,
       role: updated.role,
-      user: this.toPublicUser(updated),
+      user: toPublicUser(updated),
     };
   }
 
@@ -119,16 +132,31 @@ export class AuthService {
     return { message: 'Password reset successfully' };
   }
 
+  async deleteAccount(userId: string, dto: DeleteAccountDto) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+    });
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    const passwordValid = await bcrypt.compare(dto.password, user.passwordHash);
+    if (!passwordValid) {
+      throw new UnauthorizedException('Invalid password');
+    }
+
+    await this.prisma.user.delete({
+      where: { id: userId },
+    });
+
+    return { message: 'Account deleted successfully' };
+  }
+
   private async signToken(user: User) {
     return this.jwtService.signAsync({
       sub: user.id,
       email: user.email,
       role: user.role,
     });
-  }
-
-  private toPublicUser(user: User): AuthUserResponse {
-    const { passwordHash: _, ...publicUser } = user;
-    return publicUser;
   }
 }
