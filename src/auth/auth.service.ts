@@ -9,6 +9,10 @@ import * as bcrypt from 'bcrypt';
 import { User, UserRole } from '../../generated/prisma/client';
 import { toPublicUser } from '../common/mappers/user.mapper';
 import {
+  notDeletedWhere,
+  softDeleteData,
+} from '../common/utils/soft-delete.util';
+import {
   validateIdentificationNumber,
   validatePhoneNumber,
 } from '../common/utils/user-validation.util';
@@ -28,8 +32,8 @@ export class AuthService {
   ) {}
 
   async signup(dto: SignupDto) {
-    const existing = await this.prisma.user.findUnique({
-      where: { email: dto.email.toLowerCase() },
+    const existing = await this.prisma.user.findFirst({
+      where: { email: dto.email.toLowerCase(), ...notDeletedWhere },
     });
     if (existing) {
       throw new ConflictException('Email is already registered');
@@ -83,8 +87,8 @@ export class AuthService {
   }
 
   async login(dto: LoginDto) {
-    const user = await this.prisma.user.findUnique({
-      where: { email: dto.email.toLowerCase() },
+    const user = await this.prisma.user.findFirst({
+      where: { email: dto.email.toLowerCase(), ...notDeletedWhere },
     });
     if (!user) {
       throw new UnauthorizedException('Invalid email or password');
@@ -99,7 +103,6 @@ export class AuthService {
     const updated = await this.prisma.user.update({
       where: { id: user.id },
       data: {
-        // Email verification wiring can replace this later; keep field updated on login.
         isEmailVerified: user.isEmailVerified,
         lastLoginAt: now,
         lastActiveAt: now,
@@ -116,8 +119,8 @@ export class AuthService {
   }
 
   async resetPassword(dto: ResetPasswordDto) {
-    const user = await this.prisma.user.findUnique({
-      where: { email: dto.email.toLowerCase() },
+    const user = await this.prisma.user.findFirst({
+      where: { email: dto.email.toLowerCase(), ...notDeletedWhere },
     });
     if (!user) {
       throw new NotFoundException('User not found');
@@ -133,8 +136,8 @@ export class AuthService {
   }
 
   async deleteAccount(userId: string, dto: DeleteAccountDto) {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, ...notDeletedWhere },
     });
     if (!user) {
       throw new NotFoundException('User not found');
@@ -145,9 +148,17 @@ export class AuthService {
       throw new UnauthorizedException('Invalid password');
     }
 
-    await this.prisma.user.delete({
-      where: { id: userId },
-    });
+    const deleted = softDeleteData();
+    await this.prisma.$transaction([
+      this.prisma.project.updateMany({
+        where: { userId, ...notDeletedWhere },
+        data: deleted,
+      }),
+      this.prisma.user.update({
+        where: { id: userId },
+        data: deleted,
+      }),
+    ]);
 
     return { message: 'Account deleted successfully' };
   }

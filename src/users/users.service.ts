@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { toPublicUser } from '../common/mappers/user.mapper';
+import { notDeletedWhere } from '../common/utils/soft-delete.util';
 import {
   validateIdentificationNumber,
   validatePhoneNumber,
@@ -12,7 +13,9 @@ export class UsersService {
   constructor(private readonly prisma: PrismaService) {}
 
   async getMe(userId: string) {
-    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, ...notDeletedWhere },
+    });
     if (!user) {
       throw new NotFoundException('User not found');
     }
@@ -20,7 +23,9 @@ export class UsersService {
   }
 
   async updateMe(userId: string, dto: UpdateProfileDto) {
-    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, ...notDeletedWhere },
+    });
     if (!user) {
       throw new NotFoundException('User not found');
     }
@@ -41,16 +46,12 @@ export class UsersService {
 
     const identificationNumber =
       dto.identificationNumber !== undefined
-        ? validateIdentificationNumber(
-            dto.identificationNumber,
-            nationality,
-            { required: isAndroid && nationality === 'Malaysian' },
-          )
-        : validateIdentificationNumber(
-            user.identificationNumber,
-            nationality,
-            { required: isAndroid && nationality === 'Malaysian' },
-          );
+        ? validateIdentificationNumber(dto.identificationNumber, nationality, {
+            required: isAndroid && nationality === 'Malaysian',
+          })
+        : validateIdentificationNumber(user.identificationNumber, nationality, {
+            required: isAndroid && nationality === 'Malaysian',
+          });
 
     const updated = await this.prisma.user.update({
       where: { id: userId },
