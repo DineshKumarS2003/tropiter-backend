@@ -154,11 +154,16 @@ export class AuthService {
         where: { userId, ...notDeletedWhere },
         data: deleted,
       }),
+      this.prisma.lectureNotesPurchase.updateMany({
+        where: { userId, ...notDeletedWhere },
+        data: deleted,
+      }),
       this.prisma.user.update({
         where: { id: userId },
         data: deleted,
       }),
     ]);
+
 
     return { message: 'Account deleted successfully' };
   }

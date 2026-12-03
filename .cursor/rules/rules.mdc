@@ -53,6 +53,7 @@ Prefer reading those repos for Firestore shapes over inventing schemas.
 - Do not commit secrets (`.env`, service accounts, Firebase keys).
 - Prefer Prisma migrations over manual schema edits in production DBs.
 - Keep changes scoped; do not refactor unrelated Nest starter boilerplate unless needed.
+- **Soft delete only:** never hard-delete rows. Set `isDeleted: true` and `deletedAt: now` via `softDeleteData()` from `src/common/utils/soft-delete.util.ts`. All reads must filter with `notDeletedWhere` (`isDeleted: false`). New models that support deletion must include `isDeleted` + `deletedAt`.
 
 ## Agent behavior
 

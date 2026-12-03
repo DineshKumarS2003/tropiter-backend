@@ -1,0 +1,2 @@
+-- AlterTable
+ALTER TABLE "courses" ADD COLUMN "logo_path" TEXT NOT NULL DEFAULT '';

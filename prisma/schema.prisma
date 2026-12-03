@@ -45,10 +45,81 @@ model User {
   createdAt              DateTime  @default(now()) @map("created_at")
   updatedAt              DateTime  @updatedAt @map("updated_at")
 
-  projects Project[]
+  projects               Project[]
+  lectureNotesPurchase   LectureNotesPurchase?
 
   @@index([email])
   @@map("users")
+}
+
+/// Lecture notes Courses catalog (Firestore: Courses).
+/// Chapters are embedded JSON to match Flutter Course Overview.
+model Course {
+  id          String    @id
+  docId       String    @unique @map("doc_id")
+  firebaseId  String?   @unique @map("firebase_id")
+  title       String
+  description String    @default("")
+  logoUrl     String    @default("") @map("logo_url")
+  logoPath    String    @default("") @map("logo_path")
+  enabled     Boolean   @default(true)
+  order       Int       @default(0)
+  chapters    Json      @default("[]")
+  isDeleted   Boolean   @default(false) @map("is_deleted")
+  deletedAt   DateTime? @map("deleted_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime? @map("updated_at")
+
+  materials Material[]
+
+  @@index([enabled, order])
+  @@index([isDeleted])
+  @@map("courses")
+}
+
+/// Course materials metadata (promoted from Firebase Storage listing).
+model Material {
+  id          String    @id
+  courseId    String    @map("course_id")
+  course      Course    @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  chapterId   String    @map("chapter_id")
+  name        String
+  path        String
+  url         String?
+  extension   String    @default("")
+  contentType String    @default("") @map("content_type")
+  sizeBytes   Int?      @map("size_bytes")
+  order       Int       @default(0)
+  enabled     Boolean   @default(true)
+  uploadedBy  String?   @map("uploaded_by")
+  isDeleted   Boolean   @default(false) @map("is_deleted")
+  deletedAt   DateTime? @map("deleted_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime? @map("updated_at")
+
+  @@index([courseId, chapterId, enabled])
+  @@index([isDeleted])
+  @@map("materials")
+}
+
+/// Global lecture notes unlock (Firestore: LectureNotesPurchases/{uid}).
+model LectureNotesPurchase {
+  userId        String    @id @map("user_id")
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purchased     Boolean   @default(false)
+  purchaseDate  DateTime? @map("purchase_date")
+  transactionId String?   @map("transaction_id")
+  amount        Float?
+  email         String?
+  currency      String    @default("MYR")
+  isDeleted     Boolean   @default(false) @map("is_deleted")
+  deletedAt     DateTime? @map("deleted_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  @@index([purchased])
+  @@index([isDeleted])
+  @@map("lecture_notes_purchases")
 }
 
 /// Soil calculator Projects collection (Firestore: Projects/{projectId}).
