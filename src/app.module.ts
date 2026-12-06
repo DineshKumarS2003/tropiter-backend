@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
+import { AssessmentsModule } from './assessments/assessments.module';
 import { AuthModule } from './auth/auth.module';
 import { LectureNotesModule } from './lecture-notes/lecture-notes.module';
 import { PrismaModule } from './prisma/prisma.module';
@@ -16,6 +17,7 @@ import { UsersModule } from './users/users.module';
     UsersModule,
     ProjectsModule,
     LectureNotesModule,
+    AssessmentsModule,
   ],
   controllers: [AppController],
   providers: [AppService],
