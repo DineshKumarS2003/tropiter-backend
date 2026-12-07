@@ -49,6 +49,7 @@ model User {
   lectureNotesPurchase   LectureNotesPurchase?
   assessmentResults      UserAssessmentResult[]
   certificates           Certificate[]
+  aiTutorSessions        AiTutorSession[]
 
   @@index([email])
   @@map("users")
@@ -306,4 +307,47 @@ model Project {
   @@index([userId, createdAt(sort: Desc)])
   @@index([isDeleted])
   @@map("projects")
+}
+
+/// AI Tutor chat session (Firestore: AiTutorChats/{userId}/chats/{slug}).
+model AiTutorSession {
+  id           String    @id
+  userId       String    @map("user_id")
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  slug         String    @default("ai_tutor")
+  title        String    @default("AI Tutor")
+  messageCount Int       @default(0) @map("message_count")
+  clearedAt    DateTime? @map("cleared_at")
+  isDeleted    Boolean   @default(false) @map("is_deleted")
+  deletedAt    DateTime? @map("deleted_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @default(now()) @map("updated_at")
+
+  messages AiTutorMessage[]
+
+  @@unique([userId, slug])
+  @@index([userId])
+  @@index([isDeleted])
+  @@map("ai_tutor_sessions")
+}
+
+/// AI Tutor chat message (Firestore: .../messages/{messageId}).
+model AiTutorMessage {
+  id              String    @id
+  sessionId       String    @map("session_id")
+  session         AiTutorSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  userId          String    @map("user_id")
+  role            String
+  message         String
+  clientMessageId String?   @map("client_message_id")
+  model           String?
+  error           Boolean   @default(false)
+  isDeleted       Boolean   @default(false) @map("is_deleted")
+  deletedAt       DateTime? @map("deleted_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  @@index([sessionId, createdAt])
+  @@index([userId, clientMessageId])
+  @@index([isDeleted])
+  @@map("ai_tutor_messages")
 }
