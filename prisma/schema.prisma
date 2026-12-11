@@ -50,9 +50,61 @@ model User {
   assessmentResults      UserAssessmentResult[]
   certificates           Certificate[]
   aiTutorSessions        AiTutorSession[]
+  pdfDownloads           PdfDownload[]
+  authOtps               AuthOtp[]
+  refreshTokens          AuthRefreshToken[]
 
   @@index([email])
   @@map("users")
+}
+
+/// Email OTP records for verify / password reset (Nest Auth OTP).
+model AuthOtp {
+  id          String    @id @default(uuid())
+  email       String
+  userId      String?   @map("user_id")
+  user        User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose     String
+  otpHash     String    @map("otp_hash")
+  expiresAt   DateTime  @map("expires_at")
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(5) @map("max_attempts")
+  consumedAt  DateTime? @map("consumed_at")
+  lastSentAt  DateTime  @map("last_sent_at")
+  sendCount   Int       @default(1) @map("send_count")
+  requestIp   String?   @map("request_ip")
+  userAgent   String?   @map("user_agent")
+  isDeleted   Boolean   @default(false) @map("is_deleted")
+  deletedAt   DateTime? @map("deleted_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime? @map("updated_at")
+
+  @@index([email, purpose, createdAt(sort: Desc)])
+  @@index([expiresAt])
+  @@index([userId])
+  @@index([isDeleted])
+  @@map("auth_otps")
+}
+
+/// Refresh tokens for Nest JWT auth (revocable on logout / password reset).
+model AuthRefreshToken {
+  id        String    @id @default(uuid())
+  userId    String    @map("user_id")
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @map("token_hash")
+  expiresAt DateTime  @map("expires_at")
+  revokedAt DateTime? @map("revoked_at")
+  requestIp String?   @map("request_ip")
+  userAgent String?   @map("user_agent")
+  isDeleted Boolean   @default(false) @map("is_deleted")
+  deletedAt DateTime? @map("deleted_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime? @map("updated_at")
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([tokenHash])
+  @@index([isDeleted])
+  @@map("auth_refresh_tokens")
 }
 
 /// Lecture notes Courses catalog (Firestore: Courses).
@@ -350,4 +402,38 @@ model AiTutorMessage {
   @@index([userId, clientMessageId])
   @@index([isDeleted])
   @@map("ai_tutor_messages")
+}
+
+/// MSCS Soil Classification PDF purchase / re-download records (Firestore: PdfDownloads).
+model PdfDownload {
+  id                 String    @id
+  userId             String    @map("user_id")
+  user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userEmail          String    @map("user_email")
+  userName           String    @map("user_name")
+  paymentId          String    @map("payment_id")
+  amount             Float
+  currency           String    @default("MYR")
+  downloadDate       DateTime  @map("download_date")
+  lastDownloadedAt   DateTime? @map("last_downloaded_at")
+  downloadCount      Int       @default(1) @map("download_count")
+  classificationData Json      @map("classification_data")
+  projectData        Json?     @map("project_data")
+  projectInformation Json?     @map("project_information")
+  pdfFileName        String    @map("pdf_file_name")
+  pdfUrl             String?   @map("pdf_url")
+  pdfSizeBytes       Int       @map("pdf_size_bytes")
+  isActive           Boolean   @default(true) @map("is_active")
+  status             String    @default("active")
+  expiresAt          DateTime? @map("expires_at")
+  isDeleted          Boolean   @default(false) @map("is_deleted")
+  deletedAt          DateTime? @map("deleted_at")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime? @map("updated_at")
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([userId, paymentId])
+  @@index([isDeleted])
+  @@index([isActive])
+  @@map("pdf_downloads")
 }
