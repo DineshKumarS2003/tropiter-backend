@@ -53,6 +53,10 @@ model User {
   pdfDownloads           PdfDownload[]
   authOtps               AuthOtp[]
   refreshTokens          AuthRefreshToken[]
+  dailyActiveUsers       DailyActiveUser[]
+  payments               Payment[]
+  deviceTokens           DeviceToken[]
+  studentNotifications   StudentNotification[]
 
   @@index([email])
   @@map("users")
@@ -436,4 +440,149 @@ model PdfDownload {
   @@index([isDeleted])
   @@index([isActive])
   @@map("pdf_downloads")
+}
+
+/// Daily active users (Firestore: DailyActiveUsers/{yyyy-MM-dd}/users). Dates are UTC.
+model DailyActiveUser {
+  id         String    @id @default(uuid())
+  date       String
+  userId     String    @map("user_id")
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deviceType String?   @map("device_type")
+  activeAt   DateTime  @map("active_at")
+  isLogin    Boolean   @default(false) @map("is_login")
+  isDeleted  Boolean   @default(false) @map("is_deleted")
+  deletedAt  DateTime? @map("deleted_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime? @updatedAt @map("updated_at")
+
+  @@unique([date, userId])
+  @@index([date])
+  @@index([userId])
+  @@index([isDeleted])
+  @@map("daily_active_users")
+}
+
+/// Payments catalog (Firestore: Payments).
+model Payment {
+  id                   String    @id
+  firebaseId           String?   @unique @map("firebase_id")
+  userId               String?   @map("user_id")
+  user                 User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  transactionId        String    @map("transaction_id")
+  fullName             String    @default("") @map("full_name")
+  email                String    @default("")
+  paymentType          String    @default("") @map("payment_type")
+  amount               Float     @default(0)
+  currency             String    @default("MYR")
+  platform             String    @default("")
+  status               String    @default("Unknown")
+  timestamp            DateTime  @default(now())
+  isPaymentReceiptSent Boolean   @default(false) @map("is_payment_receipt_sent")
+  paymentReceiptSentAt DateTime? @map("payment_receipt_sent_at")
+  isDeleted            Boolean   @default(false) @map("is_deleted")
+  deletedAt            DateTime? @map("deleted_at")
+  createdAt            DateTime  @default(now()) @map("created_at")
+  updatedAt            DateTime? @updatedAt @map("updated_at")
+
+  receipt PaymentReceipt?
+
+  @@index([timestamp(sort: Desc)])
+  @@index([status])
+  @@index([userId])
+  @@index([isDeleted])
+  @@map("payments")
+}
+
+/// Payment receipt email queue (Firestore: PaymentReceipts).
+model PaymentReceipt {
+  id                   String    @id @default(uuid())
+  paymentId            String    @unique @map("payment_id")
+  payment              Payment   @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  userId               String?   @map("user_id")
+  userEmail            String    @default("") @map("user_email")
+  userName             String    @default("") @map("user_name")
+  transactionId        String    @default("") @map("transaction_id")
+  paymentType          String    @default("") @map("payment_type")
+  amount               Float     @default(0)
+  currency             String    @default("MYR")
+  platform             String    @default("")
+  status               String    @default("")
+  transactionDate      DateTime? @map("transaction_date")
+  isPaymentReceiptSent Boolean   @default(true) @map("is_payment_receipt_sent")
+  sentAt               DateTime  @map("sent_at")
+  isDeleted            Boolean   @default(false) @map("is_deleted")
+  deletedAt            DateTime? @map("deleted_at")
+  createdAt            DateTime  @default(now()) @map("created_at")
+  updatedAt            DateTime? @updatedAt @map("updated_at")
+
+  @@index([isDeleted])
+  @@map("payment_receipts")
+}
+
+/// Admin inbox notifications (Firestore: AdminNotification).
+model AdminNotification {
+  id         String    @id @default(uuid())
+  firebaseId String?   @unique @map("firebase_id")
+  eventType  String    @map("event_type")
+  action     String    @default("")
+  message    String
+  actorId    String?   @map("actor_id")
+  actorName  String    @default("") @map("actor_name")
+  actorEmail String    @default("") @map("actor_email")
+  entityId   String?   @map("entity_id")
+  entityName String    @default("") @map("entity_name")
+  entityType String    @default("") @map("entity_type")
+  metadata   Json      @default("{}")
+  priority   String    @default("normal")
+  source     String    @default("nest")
+  status     String?
+  isRead     Boolean   @default(false) @map("is_read")
+  readAt     DateTime? @map("read_at")
+  isDeleted  Boolean   @default(false) @map("is_deleted")
+  deletedAt  DateTime? @map("deleted_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime? @updatedAt @map("updated_at")
+
+  @@index([createdAt(sort: Desc)])
+  @@index([isRead])
+  @@index([isDeleted])
+  @@map("admin_notifications")
+}
+
+/// FCM device tokens for student push.
+model DeviceToken {
+  id        String    @id @default(uuid())
+  userId    String    @map("user_id")
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token     String
+  platform  String
+  isDeleted Boolean   @default(false) @map("is_deleted")
+  deletedAt DateTime? @map("deleted_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  @@unique([userId, token])
+  @@index([userId])
+  @@index([isDeleted])
+  @@map("device_tokens")
+}
+
+/// Optional in-app student notifications.
+model StudentNotification {
+  id        String    @id @default(uuid())
+  userId    String    @map("user_id")
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  body      String
+  data      Json      @default("{}")
+  isRead    Boolean   @default(false) @map("is_read")
+  isDeleted Boolean   @default(false) @map("is_deleted")
+  deletedAt DateTime? @map("deleted_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime? @updatedAt @map("updated_at")
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([isDeleted])
+  @@map("student_notifications")
 }

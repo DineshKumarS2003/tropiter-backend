@@ -3,8 +3,10 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { UserRole } from '../../../generated/prisma/client';
 import { notDeletedWhere } from '../../common/utils/soft-delete.util';
 import { PrismaService } from '../../prisma/prisma.service';
+import { BulkEnrollmentsDto } from './dto/bulk-enrollments.dto';
 import { UpdateEnrollmentsDto } from './dto/update-enrollments.dto';
 
 @Injectable()
@@ -73,6 +75,65 @@ export class EnrollmentsService {
     return {
       userId: updated.id,
       courseIds: updated.courseIds,
+    };
+  }
+
+  async adminBulkUpdate(dto: BulkEnrollmentsDto) {
+    const courseId = dto.courseId.trim();
+    await this.assertKnownCourseIds([courseId]);
+
+    let users: { id: string; courseIds: string[] }[];
+    if (dto.mode === 'add_to_all') {
+      users = await this.prisma.user.findMany({
+        where: { ...notDeletedWhere, role: UserRole.user },
+        select: { id: true, courseIds: true },
+      });
+    } else {
+      const userIds = this.uniqueIds(dto.userIds ?? []);
+      if (userIds.length === 0) {
+        throw new BadRequestException('userIds is required for this mode');
+      }
+      users = await this.prisma.user.findMany({
+        where: { id: { in: userIds }, ...notDeletedWhere },
+        select: { id: true, courseIds: true },
+      });
+      if (users.length !== userIds.length) {
+        throw new BadRequestException('One or more userIds were not found');
+      }
+    }
+
+    let updatedCount = 0;
+    let skippedCount = 0;
+
+    for (const user of users) {
+      const current = new Set(user.courseIds ?? []);
+      const had = current.has(courseId);
+
+      if (dto.mode === 'remove') {
+        if (!had) {
+          skippedCount += 1;
+          continue;
+        }
+        current.delete(courseId);
+      } else {
+        if (had) {
+          skippedCount += 1;
+          continue;
+        }
+        current.add(courseId);
+      }
+
+      await this.prisma.user.update({
+        where: { id: user.id },
+        data: { courseIds: [...current] },
+      });
+      updatedCount += 1;
+    }
+
+    return {
+      courseId,
+      updatedCount,
+      skippedCount,
     };
   }
 

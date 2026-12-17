@@ -29,6 +29,11 @@ import { ResultsService } from './results.service';
     ResultsService,
     CertificatesService,
   ],
-  exports: [AssessmentsService, QuestionsService, AttemptsService],
+  exports: [
+    AssessmentsService,
+    QuestionsService,
+    AttemptsService,
+    ResultsService,
+  ],
 })
 export class AssessmentsModule {}
