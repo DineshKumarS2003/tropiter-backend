@@ -1,6 +1,10 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsBoolean, IsOptional, IsString } from 'class-validator';
 
+/**
+ * Accepts Nest camelCase and legacy Firestore / Flutter snake_case aliases
+ * so the student app can mark payments without a breaking payload change.
+ */
 export class CreatePaymentDto {
   @ApiPropertyOptional()
   @IsOptional()
@@ -27,7 +31,7 @@ export class CreatePaymentDto {
   @IsString()
   uid?: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ description: 'Gateway / IAP transaction id' })
   @IsOptional()
   @IsString()
   transactionId?: string;
@@ -36,6 +40,17 @@ export class CreatePaymentDto {
   @IsOptional()
   @IsString()
   transaction_id?: string;
+
+  /** Razorpay / legacy Firestore field used as transaction id. */
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  payment_id?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  paymentId?: string;
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -55,6 +70,18 @@ export class CreatePaymentDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  phoneNumber?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  phone_number?: string;
+
+  @ApiPropertyOptional({
+    description: 'e.g. lecture_notes | pdf_download | donation',
+  })
+  @IsOptional()
+  @IsString()
   paymentType?: string;
 
   @ApiPropertyOptional()
@@ -66,6 +93,16 @@ export class CreatePaymentDto {
   @IsOptional()
   @IsString()
   product_id?: string;
+
+  @ApiPropertyOptional({ description: 'live | test' })
+  @IsOptional()
+  @IsString()
+  paymentMode?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  payment_mode?: string;
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -85,6 +122,31 @@ export class CreatePaymentDto {
   @IsOptional()
   @IsString()
   status?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  orderId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  order_id?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  signature?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  pdfDownloadId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  pdf_download_id?: string;
 
   @ApiPropertyOptional()
   @IsOptional()

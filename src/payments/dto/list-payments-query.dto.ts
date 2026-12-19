@@ -12,6 +12,13 @@ export class ListPaymentsQueryDto {
   @IsString()
   status?: string;
 
+  @ApiPropertyOptional({
+    description: 'Filter by payment type (lecture_notes, pdf_download, donation, …)',
+  })
+  @IsOptional()
+  @IsString()
+  paymentType?: string;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()

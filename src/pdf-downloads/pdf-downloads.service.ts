@@ -21,13 +21,17 @@ import {
   notDeletedWhere,
   softDeleteData,
 } from '../common/utils/soft-delete.util';
+import { PaymentsService } from '../payments/payments.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreatePdfDownloadDto } from './dto/create-pdf-download.dto';
 import { ListPdfDownloadsQueryDto } from './dto/list-pdf-downloads-query.dto';
 
 @Injectable()
 export class PdfDownloadsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly paymentsService: PaymentsService,
+  ) {}
 
   async create(userId: string, dto: CreatePdfDownloadDto) {
     this.assertClassificationData(dto.classificationData);
@@ -105,6 +109,17 @@ export class PdfDownloadsService {
         createdAt: now,
         updatedAt: now,
       },
+    });
+
+    // Keep Payments table as analytics source of truth (idempotent upsert).
+    await this.paymentsService.recordPdfDownloadPayment({
+      userId,
+      transactionId: paymentId,
+      pdfDownloadId: row.id,
+      amount: PDF_DOWNLOAD_AMOUNT,
+      currency,
+      email: owner.email,
+      fullName: owner.fullName,
     });
 
     return toPublicPdfDownload(row);

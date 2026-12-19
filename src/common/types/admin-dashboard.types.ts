@@ -35,11 +35,15 @@ export type PublicPayment = {
   transactionId: string;
   fullName: string;
   email: string;
+  phoneNumber: string;
   paymentType: string;
+  paymentMode: string;
   amount: number;
   currency: string;
   platform: string;
   status: string;
+  orderId: string | null;
+  pdfDownloadId: string | null;
   timestamp: number;
   isPaymentReceiptSent: boolean;
   paymentReceiptSentAt: number | null;

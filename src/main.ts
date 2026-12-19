@@ -15,6 +15,16 @@ async function bootstrap() {
   );
 
   const isDev = (process.env.NODE_ENV ?? 'development') !== 'production';
+  const corsOrigins = (process.env.CORS_ORIGINS ?? '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+
+  app.enableCors({
+    origin: corsOrigins.length > 0 ? corsOrigins : isDev,
+    credentials: true,
+  });
+
   if (isDev) {
     const config = new DocumentBuilder()
       .setTitle('Tropiter API')

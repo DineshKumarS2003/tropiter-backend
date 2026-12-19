@@ -13,6 +13,7 @@ import {
   LECTURE_NOTES_PAYMENT_TYPE,
   LECTURE_NOTES_PURCHASE_AMOUNT,
 } from '../common/constants/lecture-notes.constants';
+import { PDF_DOWNLOAD_PAYMENT_TYPE } from '../common/constants/pdf-downloads.constants';
 import { toPublicPayment } from '../common/mappers/admin-dashboard.mapper';
 import {
   normalizePaymentStatus,
@@ -23,6 +24,11 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreatePaymentDto } from './dto/create-payment.dto';
 import { ListPaymentsQueryDto } from './dto/list-payments-query.dto';
+
+export type IngestPaymentOptions = {
+  /** When true, skip lecture-notes unlock / purchase notification side effects. */
+  skipEntitlements?: boolean;
+};
 
 @Injectable()
 export class PaymentsService {
@@ -110,6 +116,47 @@ export class PaymentsService {
     return toPublicPayment(payment);
   }
 
+  async listMine(userId: string, query: ListPaymentsQueryDto) {
+    const page = query.page ?? 1;
+    const pageSize = query.pageSize ?? DEFAULT_PAGE_SIZE;
+    const where: Prisma.PaymentWhereInput = {
+      ...this.buildListWhere(query),
+      userId,
+    };
+    const orderBy = this.parseSort(query.sort);
+
+    const [total, rows] = await Promise.all([
+      this.prisma.payment.count({ where }),
+      this.prisma.payment.findMany({
+        where,
+        orderBy,
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+    ]);
+
+    return {
+      items: rows.map(toPublicPayment),
+      page,
+      pageSize,
+      total,
+    };
+  }
+
+  async getMine(userId: string, paymentId: string) {
+    const payment = await this.prisma.payment.findFirst({
+      where: {
+        ...notDeletedWhere,
+        userId,
+        OR: [{ id: paymentId }, { transactionId: paymentId }],
+      },
+    });
+    if (!payment) {
+      throw new NotFoundException('Payment not found');
+    }
+    return toPublicPayment(payment);
+  }
+
   async queueReceipt(paymentId: string) {
     const payment = await this.prisma.payment.findFirst({
       where: { id: paymentId, ...notDeletedWhere },
@@ -169,7 +216,11 @@ export class PaymentsService {
     };
   }
 
-  async ingest(dto: CreatePaymentDto, fallbackUserId?: string) {
+  async ingest(
+    dto: CreatePaymentDto,
+    fallbackUserId?: string,
+    options?: IngestPaymentOptions,
+  ) {
     const userId =
       dto.userId?.trim() ||
       dto.user_id?.trim() ||
@@ -179,6 +230,8 @@ export class PaymentsService {
     const transactionId =
       dto.transactionId?.trim() ||
       dto.transaction_id?.trim() ||
+      dto.paymentId?.trim() ||
+      dto.payment_id?.trim() ||
       dto.id?.trim() ||
       '';
     if (!transactionId) {
@@ -194,8 +247,16 @@ export class PaymentsService {
       '';
     const fullName = dto.fullName?.trim() || dto.full_name?.trim() || '';
     const email = dto.email?.trim() || '';
+    const phoneNumber =
+      dto.phoneNumber?.trim() || dto.phone_number?.trim() || '';
+    const paymentMode =
+      dto.paymentMode?.trim() || dto.payment_mode?.trim() || '';
     const currency = dto.currency?.trim() || DEFAULT_CURRENCY;
     const platform = dto.platform?.trim() || '';
+    const orderId = dto.orderId?.trim() || dto.order_id?.trim() || null;
+    const signature = dto.signature?.trim() || null;
+    const pdfDownloadId =
+      dto.pdfDownloadId?.trim() || dto.pdf_download_id?.trim() || null;
     const timestamp = this.parseTimestamp(dto.timestamp, dto.transaction_date);
     const isPaymentReceiptSent = Boolean(
       dto.isPaymentReceiptSent ?? dto.isPaymentReciptSent ?? false,
@@ -204,6 +265,21 @@ export class PaymentsService {
       dto.id?.trim() ||
       dto.firebaseId?.trim() ||
       `pay_${Date.now()}_${transactionId.slice(0, 8)}`;
+
+    let resolvedFullName = fullName;
+    let resolvedEmail = email;
+    let resolvedPhone = phoneNumber;
+    if (userId && (!resolvedFullName || !resolvedEmail || !resolvedPhone)) {
+      const user = await this.prisma.user.findFirst({
+        where: { id: userId, ...notDeletedWhere },
+        select: { fullName: true, email: true, phoneNumber: true },
+      });
+      if (user) {
+        resolvedFullName = resolvedFullName || user.fullName;
+        resolvedEmail = resolvedEmail || user.email;
+        resolvedPhone = resolvedPhone || user.phoneNumber || '';
+      }
+    }
 
     const existing = await this.prisma.payment.findFirst({
       where: {
@@ -216,48 +292,52 @@ export class PaymentsService {
       },
     });
 
+    const data = {
+      userId,
+      transactionId,
+      fullName: resolvedFullName,
+      email: resolvedEmail,
+      phoneNumber: resolvedPhone,
+      paymentType,
+      paymentMode,
+      amount,
+      currency,
+      platform,
+      status,
+      orderId,
+      signature,
+      pdfDownloadId: pdfDownloadId ?? undefined,
+      timestamp,
+      isPaymentReceiptSent,
+      firebaseId: dto.firebaseId?.trim() || existing?.firebaseId || null,
+      isDeleted: false,
+      deletedAt: null as Date | null,
+    };
+
     let payment;
     if (existing) {
       payment = await this.prisma.payment.update({
         where: { id: existing.id },
         data: {
-          userId,
-          transactionId,
-          fullName,
-          email,
-          paymentType,
-          amount,
-          currency,
-          platform,
-          status,
-          timestamp,
-          isPaymentReceiptSent,
+          ...data,
+          // Keep prior pdf link if this ingest does not supply one.
+          pdfDownloadId:
+            pdfDownloadId ?? existing.pdfDownloadId ?? undefined,
           firebaseId: dto.firebaseId?.trim() || existing.firebaseId,
-          isDeleted: false,
-          deletedAt: null,
         },
       });
     } else {
       payment = await this.prisma.payment.create({
         data: {
           id,
-          firebaseId: dto.firebaseId?.trim() || null,
-          userId,
-          transactionId,
-          fullName,
-          email,
-          paymentType,
-          amount,
-          currency,
-          platform,
-          status,
-          timestamp,
-          isPaymentReceiptSent,
+          ...data,
+          pdfDownloadId,
         },
       });
     }
 
     if (
+      !options?.skipEntitlements &&
       status === 'Success' &&
       paymentType === LECTURE_NOTES_PAYMENT_TYPE &&
       userId
@@ -266,6 +346,68 @@ export class PaymentsService {
     }
 
     return toPublicPayment(payment);
+  }
+
+  /**
+   * Upsert a successful payment row from lecture-notes unlock without
+   * re-running entitlement / notification side effects.
+   */
+  async recordLectureNotesPayment(input: {
+    userId: string;
+    transactionId: string;
+    amount?: number;
+    currency?: string;
+    email?: string;
+    fullName?: string;
+    platform?: string;
+  }) {
+    return this.ingest(
+      {
+        userId: input.userId,
+        transactionId: input.transactionId,
+        amount: input.amount ?? LECTURE_NOTES_PURCHASE_AMOUNT,
+        currency: input.currency ?? LECTURE_NOTES_CURRENCY,
+        email: input.email,
+        fullName: input.fullName,
+        paymentType: LECTURE_NOTES_PAYMENT_TYPE,
+        platform: input.platform ?? '',
+        status: 'Success',
+      },
+      input.userId,
+      { skipEntitlements: true },
+    );
+  }
+
+  /**
+   * Upsert a successful payment row when a PDF download entitlement is created.
+   */
+  async recordPdfDownloadPayment(input: {
+    userId: string;
+    transactionId: string;
+    pdfDownloadId: string;
+    amount: number;
+    currency: string;
+    email?: string;
+    fullName?: string;
+    platform?: string;
+  }) {
+    return this.ingest(
+      {
+        userId: input.userId,
+        transactionId: input.transactionId,
+        paymentId: input.transactionId,
+        amount: input.amount,
+        currency: input.currency,
+        email: input.email,
+        fullName: input.fullName,
+        paymentType: PDF_DOWNLOAD_PAYMENT_TYPE,
+        platform: input.platform ?? '',
+        status: 'Success',
+        pdfDownloadId: input.pdfDownloadId,
+      },
+      input.userId,
+      { skipEntitlements: true },
+    );
   }
 
   private async unlockLectureNotes(
@@ -335,6 +477,9 @@ export class PaymentsService {
     if (query.status?.trim()) {
       where.status = normalizePaymentStatus(query.status);
     }
+    if (query.paymentType?.trim()) {
+      where.paymentType = query.paymentType.trim();
+    }
     if (query.q?.trim()) {
       const q = query.q.trim();
       where.OR = [
@@ -342,6 +487,7 @@ export class PaymentsService {
         { email: { contains: q, mode: 'insensitive' } },
         { transactionId: { contains: q, mode: 'insensitive' } },
         { paymentType: { contains: q, mode: 'insensitive' } },
+        { phoneNumber: { contains: q, mode: 'insensitive' } },
       ];
     }
     return where;
@@ -350,7 +496,11 @@ export class PaymentsService {
   private parseSort(sort?: string): Prisma.PaymentOrderByWithRelationInput {
     const value = (sort ?? '-timestamp').trim();
     const desc = value.startsWith('-');
-    const field = desc ? value.slice(1) : value.startsWith('+') ? value.slice(1) : value;
+    const field = desc
+      ? value.slice(1)
+      : value.startsWith('+')
+        ? value.slice(1)
+        : value;
     if (field === 'amount') {
       return { amount: desc ? 'desc' : 'asc' };
     }

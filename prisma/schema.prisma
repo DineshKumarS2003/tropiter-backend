@@ -463,7 +463,8 @@ model DailyActiveUser {
   @@map("daily_active_users")
 }
 
-/// Payments catalog (Firestore: Payments).
+/// Payments catalog (Firestore: Payments). Separate from entitlements
+/// (lecture_notes_purchases, pdf_downloads) for admin analytics.
 model Payment {
   id                   String    @id
   firebaseId           String?   @unique @map("firebase_id")
@@ -472,11 +473,16 @@ model Payment {
   transactionId        String    @map("transaction_id")
   fullName             String    @default("") @map("full_name")
   email                String    @default("")
+  phoneNumber          String    @default("") @map("phone_number")
   paymentType          String    @default("") @map("payment_type")
+  paymentMode          String    @default("") @map("payment_mode")
   amount               Float     @default(0)
   currency             String    @default("MYR")
   platform             String    @default("")
   status               String    @default("Unknown")
+  orderId              String?   @map("order_id")
+  signature            String?
+  pdfDownloadId        String?   @map("pdf_download_id")
   timestamp            DateTime  @default(now())
   isPaymentReceiptSent Boolean   @default(false) @map("is_payment_receipt_sent")
   paymentReceiptSentAt DateTime? @map("payment_receipt_sent_at")
@@ -490,6 +496,8 @@ model Payment {
   @@index([timestamp(sort: Desc)])
   @@index([status])
   @@index([userId])
+  @@index([transactionId])
+  @@index([paymentType])
   @@index([isDeleted])
   @@map("payments")
 }

@@ -6,6 +6,7 @@ import {
 import { toPublicPurchase } from '../../common/mappers/lecture-notes.mapper';
 import { notDeletedWhere } from '../../common/utils/soft-delete.util';
 import { NotificationsService } from '../../notifications/notifications.service';
+import { PaymentsService } from '../../payments/payments.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreatePurchaseDto } from './dto/create-purchase.dto';
 
@@ -14,6 +15,7 @@ export class PurchasesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notificationsService: NotificationsService,
+    private readonly paymentsService: PaymentsService,
   ) {}
 
   async getMine(userId: string) {
@@ -35,6 +37,15 @@ export class PurchasesService {
       where: { userId, ...notDeletedWhere, purchased: true },
     });
     if (existing) {
+      // Backfill Payments row if an older unlock never wrote analytics.
+      await this.paymentsService.recordLectureNotesPayment({
+        userId,
+        transactionId:
+          dto.transactionId.trim() || existing.transactionId || `legacy_${userId}`,
+        amount: existing.amount ?? LECTURE_NOTES_PURCHASE_AMOUNT,
+        currency: existing.currency || LECTURE_NOTES_CURRENCY,
+        email: existing.email ?? email,
+      });
       return { statusCode: 200 as const, body: toPublicPurchase(existing) };
     }
 
@@ -80,6 +91,16 @@ export class PurchasesService {
       transactionId,
       amount: LECTURE_NOTES_PURCHASE_AMOUNT,
       currency: LECTURE_NOTES_CURRENCY,
+    });
+
+    // Keep Payments table as analytics source of truth (idempotent upsert).
+    await this.paymentsService.recordLectureNotesPayment({
+      userId,
+      transactionId,
+      amount: LECTURE_NOTES_PURCHASE_AMOUNT,
+      currency: LECTURE_NOTES_CURRENCY,
+      email: purchaseEmail,
+      fullName: user.fullName,
     });
 
     return { statusCode: 201 as const, body: toPublicPurchase(purchase) };
